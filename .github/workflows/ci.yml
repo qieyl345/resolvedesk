@@ -52,6 +52,9 @@ jobs:
       - name: Type check
         run: npm run typecheck
 
+      - name: Run database migrations
+        run: npm run db:migrate
+
       - name: Unit & integration tests
         run: npm run test:ci
 
