@@ -1,4 +1,5 @@
-import "dotenv/config";
+import { config } from "dotenv";
+config({ path: [".env.local", ".env"] });
 import { eq } from "drizzle-orm";
 import { db, closeDb } from "@/db";
 import * as schema from "@/db/schema";

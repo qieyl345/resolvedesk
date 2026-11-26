@@ -1,6 +1,10 @@
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
-import { APIError, createAuthMiddleware } from "better-auth/api";
+import {
+  APIError,
+  createAuthMiddleware,
+  getSessionFromCtx,
+} from "better-auth/api";
 import { nextCookies } from "better-auth/next-js";
 import { eq } from "drizzle-orm";
 import { db } from "@/db";
@@ -79,7 +83,7 @@ export const auth = betterAuth({
       }
 
       // Check active session user for demo account lock
-      const sessionData = ctx.context.session;
+      const sessionData = await getSessionFromCtx(ctx);
       if (sessionData?.user) {
         const isDemo = (sessionData.user as { isDemoAccount?: boolean })
           .isDemoAccount;
