@@ -1,10 +1,12 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { TicketActionsPanel } from "@/components/tickets/ticket-actions-panel";
 import {
   PriorityBadge,
   SlaBadge,
   StatusBadge,
 } from "@/components/tickets/ticket-badges";
+import { TicketCommentForm } from "@/components/tickets/ticket-comment-form";
 import { Badge } from "@/components/ui/badge";
 import {
   Card,
@@ -15,7 +17,10 @@ import {
 } from "@/components/ui/card";
 import { formatDateTimeMYT } from "@/lib/format";
 import { requireSession } from "@/lib/session";
-import { getTicketDetail } from "@/server/queries/ticket-queries";
+import {
+  getTicketDetail,
+  listTechnicians,
+} from "@/server/queries/ticket-queries";
 
 interface TicketDetailPageProps {
   params: Promise<{ id: string }>;
@@ -50,7 +55,10 @@ export default async function TicketDetailPage({
 }: TicketDetailPageProps) {
   const user = await requireSession();
   const { id } = await params;
-  const ticket = await getTicketDetail(user, id);
+  const [ticket, technicians] = await Promise.all([
+    getTicketDetail(user, id),
+    listTechnicians(user),
+  ]);
 
   if (!ticket) {
     notFound();
@@ -144,11 +152,27 @@ export default async function TicketDetailPage({
                   ))}
                 </ul>
               )}
+              {ticket.status !== "closed" && (
+                <TicketCommentForm ticketId={ticket.id} userRole={user.role} />
+              )}
             </CardContent>
           </Card>
         </div>
 
         <div className="space-y-6">
+          <TicketActionsPanel
+            key={`${ticket.id}-v${ticket.version}`}
+            ticketId={ticket.id}
+            status={ticket.status}
+            priority={ticket.priority}
+            assigneeId={ticket.assigneeId}
+            requesterId={ticket.requesterId}
+            version={ticket.version}
+            currentUserId={user.id}
+            currentUserRole={user.role}
+            technicians={technicians}
+          />
+
           <Card>
             <CardHeader>
               <CardTitle className="text-base">Details</CardTitle>
@@ -199,16 +223,6 @@ export default async function TicketDetailPage({
                 )}
               </dl>
             </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-base">Actions</CardTitle>
-              <CardDescription>
-                Status transitions, assignment, priority, and commenting will be
-                enabled in Milestone M3.
-              </CardDescription>
-            </CardHeader>
           </Card>
 
           <Card>
