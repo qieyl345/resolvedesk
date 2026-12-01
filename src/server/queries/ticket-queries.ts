@@ -329,3 +329,21 @@ export async function getTicketDetail(
     events: eventRows,
   };
 }
+
+export interface TechnicianOption {
+  id: string;
+  name: string;
+}
+
+export async function listTechnicians(
+  caller: SessionUser
+): Promise<TechnicianOption[]> {
+  if (caller.role !== "technician") {
+    return [];
+  }
+  return db
+    .select({ id: user.id, name: user.name })
+    .from(user)
+    .where(eq(user.role, "technician"))
+    .orderBy(asc(user.name));
+}
