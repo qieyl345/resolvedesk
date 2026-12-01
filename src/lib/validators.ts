@@ -62,3 +62,53 @@ export const ticketListQuerySchema = z.object({
 });
 
 export type TicketListQuery = z.infer<typeof ticketListQuerySchema>;
+
+export const assignTicketSchema = z.object({
+  assigneeId: z
+    .union([z.string(), z.null()])
+    .transform((v) => {
+      if (v === null) return null;
+      const trimmed = v.trim();
+      return trimmed.length === 0 ? null : trimmed;
+    }),
+  version: z.coerce.number().int().min(1),
+});
+
+export const changePrioritySchema = z.object({
+  priority: z.enum(PRIORITIES, {
+    error: "Please select a valid priority.",
+  }),
+  version: z.coerce.number().int().min(1),
+});
+
+export const transitionTicketSchema = z.object({
+  targetStatus: z.enum(STATUSES, {
+    error: "Invalid target status.",
+  }),
+  version: z.coerce.number().int().min(1),
+  assigneeId: z
+    .string()
+    .trim()
+    .optional()
+    .transform((v) => (v && v.length > 0 ? v : undefined)),
+  resolutionComment: z
+    .string()
+    .trim()
+    .max(5000, "Resolution comment must be 5000 characters or fewer.")
+    .optional(),
+  reason: z
+    .string()
+    .trim()
+    .max(1000, "Reason must be 1000 characters or fewer.")
+    .optional(),
+});
+
+export const createCommentSchema = z.object({
+  body: z
+    .string()
+    .trim()
+    .min(1, "Comment cannot be empty.")
+    .max(5000, "Comment must be 5000 characters or fewer."),
+  isInternal: z.boolean().optional().default(false),
+});
+
