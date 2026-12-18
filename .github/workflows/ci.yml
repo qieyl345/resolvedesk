@@ -64,6 +64,9 @@ jobs:
       - name: Install Playwright browsers
         run: npx playwright install --with-deps chromium
 
+      - name: Seed test database for E2E
+        run: npm run db:seed
+
       - name: E2E tests
         run: npm run test:e2e
         env:
