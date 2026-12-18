@@ -32,7 +32,7 @@ describe("M1 auth schema, seed, and transaction integration", () => {
   it(
     "seeds and resets demo accounts idempotently",
     async () => {
-      await resetDemoDatabase();
+      await resetDemoDatabase({ withTickets: false });
       await seedDemoAccounts();
 
       const users = await db.select().from(schema.user);

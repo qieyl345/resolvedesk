@@ -22,7 +22,7 @@ describe("M3 workflow transitions, internal notes, roles, and concurrency", () =
   beforeAll(async () => {
     process.env.DEMO_DATABASE = "true";
     await ensureTestDatabaseReady();
-    await resetDemoDatabase();
+    await resetDemoDatabase({ withTickets: false });
   }, 30_000);
 
   afterAll(async () => {

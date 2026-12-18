@@ -2,10 +2,23 @@ import { config } from "dotenv";
 config({ path: [".env.local", ".env"] });
 import { sql } from "drizzle-orm";
 import { db, closeDb } from "@/db";
-import { assertDemoDatabaseEnv, seedDemoAccounts } from "./seed";
+import {
+  assertDemoDatabaseEnv,
+  seedDemoAccounts,
+  seedDemoTickets,
+} from "./seed";
 
-export async function resetDemoDatabase(): Promise<void> {
+export interface ResetOptions {
+  withTickets?: boolean;
+  referenceNow?: Date;
+}
+
+export async function resetDemoDatabase(
+  options: ResetOptions = {}
+): Promise<void> {
   assertDemoDatabaseEnv();
+
+  const { withTickets = true, referenceNow = new Date() } = options;
 
   await db.transaction(async (tx) => {
     await tx.execute(
@@ -15,10 +28,13 @@ export async function resetDemoDatabase(): Promise<void> {
   });
 
   await seedDemoAccounts();
+  if (withTickets) {
+    await seedDemoTickets(referenceNow);
+  }
 }
 
 async function main() {
-  await resetDemoDatabase();
+  await resetDemoDatabase({ withTickets: true });
   console.log("Demo database reset complete.");
 }
 
