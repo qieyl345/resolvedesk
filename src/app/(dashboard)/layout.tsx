@@ -10,8 +10,18 @@ export default async function DashboardLayout({
 
   return (
     <div className="min-h-screen flex flex-col bg-muted/20">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-50 focus:rounded-md focus:bg-primary focus:px-3 focus:py-2 focus:text-sm focus:text-primary-foreground"
+      >
+        Skip to main content
+      </a>
       <AppHeader user={user} />
-      <main className="flex-1 max-w-6xl mx-auto w-full px-4 py-6">
+      <main
+        id="main-content"
+        tabIndex={-1}
+        className="flex-1 max-w-6xl mx-auto w-full px-4 py-6 outline-none"
+      >
         {children}
       </main>
       <footer className="border-t bg-background">
