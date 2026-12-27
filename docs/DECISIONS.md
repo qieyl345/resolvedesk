@@ -1,43 +1,57 @@
-# Decisions
+# Architecture & Technical Decisions
 
-This document records major technical decisions, the alternatives considered, and the trade-offs.
+This document records major technical decisions, the alternatives considered, and the trade-offs made in **ResolveDesk**.
 
-## D1: Package Manager — npm
+## D1: Database Driver — `drizzle-orm/neon-serverless` (WebSocket) + `pg` over `neon-http`
 
-**Decision:** Use npm (bundled with Node.js).
+**Decision:** Use `@neondatabase/serverless` (`Pool` over WebSockets with `ws`) for Neon URLs and `node-postgres` (`pg.Pool`) for standard TCP PostgreSQL (local/CI), inside a unified client in [src/db/index.ts](../src/db/index.ts).
 
-**Alternatives:** pnpm (faster, stricter), yarn (plug-n-play).
+**Alternatives:** `drizzle-orm/neon-http` (stateless fetch per query).
 
-**Trade-off:** npm is universally available and requires no extra installation. pnpm is faster but adds a setup step for reviewers. Since this is a portfolio project that must be easy to clone and run, npm wins on simplicity.
+**Trade-off:** `drizzle-orm/neon-http` does **not** support Drizzle's interactive `db.transaction(async (tx) => ...)` because HTTP requests are stateless. ResolveDesk requires atomic multi-step read-check-write transactions (checking `tickets.version`, updating `tickets`, and inserting `ticket_events` and `comments`). WebSocket pooling (`neon-serverless`) supports full interactive ACID transactions while remaining serverless-compatible.
 
-## D2: License — MIT
+## D2: Rate Limiting — PostgreSQL `rate_limit` Table vs. Redis
 
-**Decision:** MIT license.
+**Decision:** Use Better Auth's `storage: "database"` mode and an atomic `INSERT ... ON CONFLICT DO UPDATE` helper ([src/lib/rate-limit.ts](../src/lib/rate-limit.ts)) backed by PostgreSQL.
 
-**Alternatives:** Apache-2.0 (patent grant), unlicensed.
+**Alternatives:** In-memory `Map`, or Upstash Redis.
 
-**Trade-off:** MIT is the most permissive and widely recognized. For a portfolio project, it signals openness without complication.
+**Trade-off:** In-memory counters fail across stateless Vercel serverless instances. Upstash Redis offers lower latency but introduces an external service and tight free-tier limits. Reusing the existing Neon Postgres database adds a single fast round-trip per rate-limited write while keeping zero extra paid services or credentials to manage.
 
-## D3: Rate Limiting — Database Storage
+## D3: Ticket Numbering — PostgreSQL `SEQUENCE`
 
-**Decision:** Use Better Auth's built-in `storage: "database"` mode for rate limiting.
+**Decision:** Generate `RD-0001`-format ticket numbers using a PostgreSQL `SEQUENCE` (`resolvedesk_ticket_seq`) in the `ticket_number` column `DEFAULT` expression.
 
-**Alternatives:** Upstash Redis (distributed, low-latency), in-memory (per-instance).
+**Alternatives:** `MAX(id) + 1` query in application code, or UUIDs.
 
-**Trade-off:** Redis would be more performant but adds a paid dependency (Upstash free tier is very limited). In-memory counters don't work on serverless (each invocation is a new instance). Database storage adds a small query overhead per rate-limited request but works reliably on Vercel serverless with Neon's pooled connections, and keeps the stack simple.
+**Trade-off:** `MAX() + 1` races under concurrent inserts unless locked. PostgreSQL sequences are lock-free, atomic, and collision-free under concurrency. The trade-off is that rolled-back transactions leave gaps in numbering, which is acceptable for helpdesk ticket IDs.
 
-## D4: Ticket Number Generation — PostgreSQL SEQUENCE
+## D4: Concurrency Control — Optimistic Locking (`version`)
 
-**Decision:** Use a PostgreSQL `SEQUENCE` with `DEFAULT` expression to generate `RD-0001` style ticket numbers.
+**Decision:** Include a `version` integer column on `tickets` and require `WHERE id = $id AND version = $expectedVersion` on mutations, returning `409 Conflict` if 0 rows match.
 
-**Alternatives:** Application-level counter with locking, UUID-based.
+**Alternatives:** Last-write-wins, or pessimistic row locks (`SELECT ... FOR UPDATE` across user think-time).
 
-**Trade-off:** Sequences are atomic and gap-safe — they never produce duplicates even under concurrent transactions. Gaps (from rolled-back transactions) are acceptable. Application-level counters would need explicit locking. UUIDs aren't human-readable.
+**Trade-off:** Optimistic locking prevents two technicians from silently overwriting each other's changes without holding database connections open across HTTP requests. On conflict, the second user must refresh and retry.
 
-## D5: Optimistic Concurrency — Version Column
+## D5: Demo Account Lock — Better Auth `hooks.before` + `getSessionFromCtx`
 
-**Decision:** Add a `version` integer column to tickets. Every update includes `WHERE version = $expected` and increments it.
+**Decision:** Disable `changeEmail` and `deleteUser` in Better Auth config and intercept `/change-password`, `/set-password`, `/reset-password`, and `/request-password-reset` in `hooks.before` using `getSessionFromCtx(ctx)`.
 
-**Alternatives:** `SELECT FOR UPDATE` (pessimistic locking), last-write-wins.
+**Alternatives:** Only hiding profile settings in the UI.
 
-**Trade-off:** Optimistic concurrency avoids holding database locks during user think-time. It's simpler to implement in a serverless context where connections are short-lived. The downside is that conflicting updates fail and must be retried — acceptable for a helpdesk app with low contention.
+**Trade-off:** Hiding buttons does not stop direct `POST /api/auth/change-password` requests. Intercepting at the Better Auth middleware layer guarantees demo accounts remain immutable even under direct API calls.
+
+## D6: System Font Stack vs. `next/font/google`
+
+**Decision:** Use system sans-serif and monospace font stacks in [src/app/layout.tsx](../src/app/layout.tsx) and [src/app/globals.css](../src/app/globals.css).
+
+**Alternatives:** `next/font/google` (`Geist` and `Geist Mono`).
+
+**Trade-off:** `next/font/google` fetches font stylesheets over HTTPS during `next build`, which failed in offline/transient-network builds. System font stacks make builds 100% deterministic with zero external network dependencies.
+
+## D7: Package Manager & License — npm + MIT
+
+**Decision:** Use `npm` (bundled with Node.js) and the `MIT` license.
+
+**Trade-off:** `npm` requires zero extra tooling for reviewers cloning the repo; MIT is maximally permissive and standard for portfolio projects.
